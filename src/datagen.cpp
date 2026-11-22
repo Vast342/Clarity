@@ -31,10 +31,10 @@ uint64_t getTotalNodes() {
 }
 
 std::string directory;
-uint64_t totalPositions = 0;
+std::atomic<uint64_t> totalPositions = 0;
 std::chrono::steady_clock::time_point beginTime;
 std::vector<uint64_t> gamesPerThread;
-int games = 0;
+std::atomic<int> games = 0;
 
 // run it with *directory of the Clarity_Datagen.exe* *directory to save the file to* *number of games* *number of threads*
 int main([[maybe_unused]]int argc, char** argv) {
@@ -57,11 +57,12 @@ int main([[maybe_unused]]int argc, char** argv) {
     std::cout << "Beginning data generation\n";
     generateData(numGames, numThreads);
     std::cout << "datagen done\n";
-    std::cout << "Total Positions: " << totalPositions << '\n';
+    uint64_t curr_totpos = totalPositions.load(std::memory_order_relaxed);
+    std::cout << "Total Positions: " << curr_totpos << '\n';
     const auto elapsedTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - beginTime).count();
     std::cout << "Time: " << (elapsedTime / 1000) << " seconds " << '\n';
-    std::cout << "Positions per second: " << (totalPositions / (elapsedTime / 1000)) << '\n';
-    std::cout << "Positions per game: " << (totalPositions / games) << '\n';
+    std::cout << "Positions per second: " << (curr_totpos / (elapsedTime / 1000)) << '\n';
+    std::cout << "Positions per game: " << (curr_totpos / games.load(std::memory_order_relaxed)) << '\n';
     std::cout << "Games Per Thread: [";
     for(const uint64_t gameCount : gamesPerThread) {
         std::cout << gameCount << ", ";
@@ -221,18 +222,20 @@ int outputFrequency = 100;
 int infoOutputFrequency = 1000;
 void dumpToArray(std::ofstream &output, double result, std::vector<std::string>& fenVector) {
     games++;
-    if((games % outputFrequency) == 0) std::cout << "Finished game " << games << '\n';
+    int curr_games = games.load(std::memory_order_relaxed);
+    if((curr_games % outputFrequency) == 0) std::cout << "Finished game " << curr_games << '\n';
     for(const std::string &fen : fenVector) {
         // add to file and append result \n
         output << fen << " | " << result << std::endl;
-        totalPositions++;
     }
-    if((games % infoOutputFrequency) == 0) {
-        std::cout << "Total Positions: " << totalPositions << '\n';
+    totalPositions.fetch_add(fenVector.size(), std::memory_order_relaxed);
+    uint64_t curr_totpos = totalPositions.load(std::memory_order_relaxed);
+    if((curr_games % infoOutputFrequency) == 0) {
+        std::cout << "Total Positions: " << curr_totpos << '\n';
         const auto elapsedTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - beginTime).count();
         std::cout << "Time: " << (elapsedTime / 1000) << " seconds " << '\n';
-        std::cout << "Positions per second: " << (totalPositions / (elapsedTime / 1000)) << '\n';
-        std::cout << "Positions per game: " << (totalPositions / games) << '\n';
+        std::cout << "Positions per second: " << (curr_totpos / (elapsedTime / 1000)) << '\n';
+        std::cout << "Positions per game: " << (curr_games / curr_games) << '\n';
         std::cout << "Games Per Thread: [";
         for(const uint64_t gameCount : gamesPerThread) {
             std::cout << gameCount << ", ";
