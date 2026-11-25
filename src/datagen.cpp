@@ -20,6 +20,7 @@
 #include "uci.h"
 #include "search.h"
 #include <thread>
+#include <filesystem>
 
 void stopOtherThreads() {
     // hehehe
@@ -52,6 +53,17 @@ int main([[maybe_unused]]int argc, char** argv) {
         directory = std::string(argv[1]);
         numGames = std::atoi(argv[2]);
         numThreads = std::atoi(argv[3]);
+    }
+    // make directory (IVE LOST NEARLY 200M POS TO THIS BUG NOW AAAAAAAA)
+    std::filesystem::path dir_path = directory;
+    try {
+        if (std::filesystem::create_directories(dir_path)) {
+            std::cout << "Success: Folders created successfully!\n";
+        } else {
+            std::cout << "Notice: Folders already exist. No action taken.\n";
+        }
+    } catch (const std::filesystem::filesystem_error& e) {
+        std::cerr << "Error: " << e.what() << '\n';
     }
     beginTime = std::chrono::steady_clock::now();
     std::cout << "Beginning data generation\n";
