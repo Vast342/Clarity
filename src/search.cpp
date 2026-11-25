@@ -627,6 +627,7 @@ Move Engine::think(Board board, int softBound, int hardBound, bool printInfo) {
     begin = std::chrono::steady_clock::now();
 
     rootBestMove = Move();
+    auto previousBest = Move();
     int16_t score = 0;
 
     // Iterative Deepening, searches to increasing depths, which sounds like it would slow things down but it makes it much better
@@ -636,8 +637,8 @@ Move Engine::think(Board board, int softBound, int hardBound, bool printInfo) {
         int delta = aspBaseDelta.value;
         int alpha = std::max(int(matedScore), score - delta);
         int beta = std::min(-matedScore, score + delta);
-        const Move previousBest = rootBestMove;
         int usedDepth = depth;
+        bool complete = true;
         if(depth > aspDepthCondition.value) {
             while(true) {
                 score = negamax(board, usedDepth, alpha, beta, 0, true, false);
@@ -646,22 +647,34 @@ Move Engine::think(Board board, int softBound, int hardBound, bool printInfo) {
                 } else {
                     stability = 0;
                 }
-                if(timesUp.load(std::memory_order_relaxed)) break;
+                if(timesUp.load(std::memory_order_relaxed)) {
+                    complete = false;
+                    break;
+                }
                 if(score >= beta) {
                     beta = std::min(beta + delta, -matedScore);
                     usedDepth = std::max(usedDepth - 1, depth - 5);
+                    complete = false;
                 } else if(score <= alpha) {
                     beta = (alpha + beta) / 2;
                     alpha = std::max(alpha - delta, int(matedScore));
                     usedDepth = depth;
-                } else break;
+                    complete = false;
+                } else {
+                    complete = true;
+                    break;
+                }
 
                 delta *= aspDeltaMultiplier.value;
             }
         } else {
             score = negamax(board, depth, matedScore, -matedScore, 0, true, false);
         }
-        if(timesUp.load(std::memory_order_relaxed)) rootBestMove = previousBest;
+        if(complete) {
+            previousBest = rootBestMove;
+        } else {
+            rootBestMove = previousBest;
+        }
         if(printInfo) {
             const auto elapsedTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count();
             // soft time bounds check
