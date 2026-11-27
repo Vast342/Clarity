@@ -834,8 +834,6 @@ std::pair<Move, int> Engine::dataGenSearch(Board board, uint64_t nodeCap) {
     int16_t score = 0;
     // Iterative Deepening, searches to increasing depths, which sounds like it would slow things down but it makes it much better
     for(int depth = 1; depth <= 100; depth++) {
-        previousBest = Move();
-        previousScore = score;
         // Aspiration Windows, searches with reduced bounds until it doesn't fail high or low
         seldepth = depth;
         int delta = aspBaseDelta.value;
@@ -847,7 +845,7 @@ std::pair<Move, int> Engine::dataGenSearch(Board board, uint64_t nodeCap) {
             while(true) {
                 score = negamax(board, usedDepth, alpha, beta, 0, true, false);
                 
-                if(nodes > nodeCap || timesUp) {
+                if(timesUp || nodes >= hardNodeCap) {
                     complete = false;
                     break;
                 }
@@ -868,11 +866,15 @@ std::pair<Move, int> Engine::dataGenSearch(Board board, uint64_t nodeCap) {
             }
         } else {
             score = negamax(board, depth, matedScore, -matedScore, 0, true, false);
+            complete = true;
         }
         if(!complete) {
             rootBestMove = previousBest;
             score = previousScore;
             break;
+        } else {
+            previousBest = rootBestMove;
+            previousScore = score;
         }
         //const auto elapsedTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count();
         // outputs info which is picked up by the user
