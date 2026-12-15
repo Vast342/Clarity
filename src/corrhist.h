@@ -29,7 +29,7 @@ struct Corrhist {
     std::array<std::array<int32_t, 2>, size> minorTable;
     inline int correct(int ctm, int pawnHash, int staticEval, std::array<int, 2> nonPawnHashes, int majorHash, int minorHash) {
         int pawn_correction = (pawnTable[pawnHash][ctm] * pawnChWeight.value) / 512;
-        int non_pawn_correction = (nonPawnTables[nonPawnHashes[ctm]][ctm][ctm] + nonPawnTables[nonPawnHashes[1 - ctm]][ctm][1 - ctm] * nonpawnChWeight.value) / 512;
+        int non_pawn_correction = ((nonPawnTables[nonPawnHashes[ctm]][ctm][ctm] + nonPawnTables[nonPawnHashes[1 - ctm]][ctm][1 - ctm]) * nonpawnChWeight.value) / 512;
         int major_correction = (majorTable[majorHash][ctm] * majorChWeight.value) / 512;
         int minor_correction = (minorTable[minorHash][ctm] * minorChWeight.value) / 512;
         int correction = pawn_correction + non_pawn_correction + major_correction + minor_correction;
