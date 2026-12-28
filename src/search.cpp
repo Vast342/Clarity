@@ -663,12 +663,14 @@ Move Engine::think(Board board, int softBound, int hardBound, bool printInfo) {
         }
         if(timesUp.load(std::memory_order_relaxed)) rootBestMove = previousBest;
         if(printInfo) {
+            if(timesUp.load(std::memory_order_relaxed)) break;
+
             const auto elapsedTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count();
             outputInfo(board, score, depth, elapsedTime);
+            
             // soft time bounds check
             double frac = nodeTMTable[rootBestMove.getStartSquare()][rootBestMove.getEndSquare()] / static_cast<double>(nodes);
-            if(timesUp.load(std::memory_order_relaxed) 
-            || elapsedTime >= softBound * (depth > ntmDepthCondition.value ? (ntmSubtractor.value - frac) * ntmMultiplier.value : ntmDefault.value) * bmStabilityNumbers[std::min(stability, 6)]->value) break;    
+            if(elapsedTime >= softBound * (depth > ntmDepthCondition.value ? (ntmSubtractor.value - frac) * ntmMultiplier.value : ntmDefault.value) * bmStabilityNumbers[std::min(stability, 6)]->value) break;    
         }
     }
 
