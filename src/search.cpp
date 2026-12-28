@@ -412,7 +412,7 @@ int16_t Engine::negamax(Board &board, int depth, int alpha, int beta, int16_t pl
         // see pruning
         if(depth <= sprDepthCondition.value && isQuietOrBadCapture && bestScore > matedScore + 256 && !see(board, move, depth * (isCapture ? sprCaptureThreshold.value : sprQuietThreshold.value))) continue;
         // History Pruning
-        if(ply > 0 && !isPV && isQuiet && depth <= hipDepthCondition.value && moveValue < hipDepthMultiplier.value * depth) break;
+        if(ply > 0 && !isPV && isQuiet && bestScore > matedScore + 256 && depth <= hipDepthCondition.value && moveValue < hipDepthMultiplier.value * depth) break;
 
         // TT prefetching
         uint64_t afterKey = board.keyAfter(move);
