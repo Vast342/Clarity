@@ -94,6 +94,7 @@ int16_t Engine::qSearch(Board &board, int alpha, int beta, int16_t ply) {
     if(ply > depthLimit - 1) return staticEval;
 
     // corrections
+    const int rawEval = staticEval;
     const int ctm = board.getColorToMove();
     int chpawnHash = board.getPawnHashIndex() & Corrhist::mask;
     auto nonPawnHash = board.getNonPawnHash();
@@ -193,7 +194,7 @@ int16_t Engine::qSearch(Board &board, int alpha, int beta, int16_t ply) {
     }
 
     // push to TT
-    Transposition entryToWrite = Transposition(hash, bestMove, flag, staticEval, bestScore, 0);
+    Transposition entryToWrite = Transposition(hash, bestMove, flag, rawEval, bestScore, 0);
     TT->setEntry(hash, entryToWrite);
 
     return bestScore;
