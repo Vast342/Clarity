@@ -35,7 +35,7 @@ uint64_t hardNodeCap = 400000;
 void Engine::clearHistory() {
     std::memset(info.historyTable.data(), 0, sizeof(info.historyTable));
     std::memset(info.noisyHistoryTable.data(), 0, sizeof(info.noisyHistoryTable));
-    std::memset(info.conthistTable.get(), 0, sizeof(info.conthistTable));
+    std::memset(info.conthistTable.get(), 0, sizeof(*info.conthistTable));
     std::memset(info.qsHistoryTable.data(), 0, sizeof(info.qsHistoryTable));
     std::memset(info.pawnHistoryTable.data(), 0, sizeof(info.pawnHistoryTable));
     info.corrhist.clear();
