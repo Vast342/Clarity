@@ -547,7 +547,9 @@ int16_t Engine::negamax(Board &board, int depth, int alpha, int beta, int16_t pl
                         bool maluIsCapture = ((capturable & (1ULL << end)) != 0) || flag == EnPassant;
                         bool maluIsQuiet = (!maluIsCapture && (flag <= DoublePawnPush));
                         if(maluIsQuiet) {
-                            updateHistory(colorToMove, start, end, piece, bonus, ply, hash, board.squareIsUnderAttack(start), board.squareIsUnderAttack(end));
+                            if(isQuiet) {
+                                updateHistory(colorToMove, start, end, piece, bonus, ply, hash, board.squareIsUnderAttack(start), board.squareIsUnderAttack(end));
+                            }
                         } else if(maluMove.getFlag() < promotions[0] || maluMove.getFlag() == promotions[3]) {
                             const int victim = getType(board.pieceAtIndex(end));
                             updateNoisyHistory(colorToMove, piece, end, victim, bonus, board.squareIsUnderAttack(end));
