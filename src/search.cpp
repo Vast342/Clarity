@@ -130,13 +130,18 @@ int16_t Engine::qSearch(Board &board, int alpha, int beta, int16_t ply) {
         if(!see(board, move, 0)) {
             continue;
         }
+        const auto futilityValue = staticEval + qsFpMargin.value;
+        if(!board.isInCheck() && futilityValue <= alpha && !see(board, move, 1)) {
+            if(bestScore < futilityValue) {
+                bestScore = futilityValue;
+            }
+            continue;
+        }
 
         // TT prefetching
         uint64_t afterKey = board.keyAfter(move);
         __builtin_prefetch(TT->getEntry(afterKey));
 
-        // History Pruning
-        //if(moveValues[i] < qhpDepthMultiplier.value * qDepth) break;
         if(!board.makeMove<true>(move)) {
             continue;
         }

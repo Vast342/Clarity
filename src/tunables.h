@@ -139,6 +139,8 @@ inline Tunable bmStabilityFour("BM_Stability_Four", 1.0, 100);
 inline Tunable bmStabilityFive("BM_Stability_Five", 0.95, 100);
 inline Tunable bmStabilitySix("BM_Stability_Six", 0.9, 100);
 
+inline Tunable qsFpMargin("QS_FP_Margin", 150, 1);
+
 inline std::array<Tunable *, 7> bmStabilityNumbers = {
     &bmStabilityZero,
     &bmStabilityOne,
