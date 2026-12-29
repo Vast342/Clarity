@@ -639,13 +639,13 @@ Move Engine::think(Board board, int softBound, int hardBound, bool printInfo) {
         const Move previousBest = rootBestMove;
         int usedDepth = depth;
         if(depth > aspDepthCondition.value) {
+            if(rootBestMove == previousBest) {
+                stability++;
+            } else {
+                stability = 0;
+            }
             while(true) {
                 score = negamax(board, usedDepth, alpha, beta, 0, true, false);
-                if(rootBestMove == previousBest) {
-                    stability++;
-                } else {
-                    stability = 0;
-                }
                 if(timesUp.load(std::memory_order_relaxed)) break;
                 if(score >= beta) {
                     beta = std::min(beta + delta, -matedScore);
