@@ -169,7 +169,7 @@ double runGame(Engine &engine, std::vector<std::string>& fenVector, Board board)
                 int colorMultiplier = 2 * board.getColorToMove() - 1;
                 if(board.isInCheck()) {
                     // checkmate! opponent wins, so if black wins it's -1000000 * -(-1)
-                    score = matedScore * -colorMultiplier;
+                    score = matedScore * colorMultiplier;
                 } else {
                     score = 0;
                 }

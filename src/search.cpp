@@ -410,7 +410,7 @@ int16_t Engine::negamax(Board &board, int depth, int alpha, int beta, int16_t pl
         // Late Move Pruning
         if(!isPV && isQuiet && bestScore > matedScore + 256 && legalMoves > (lmpBase.value + depth * depth) / (2 - improving)) break;
         // see pruning
-        if(depth <= sprDepthCondition.value && isQuietOrBadCapture && bestScore > matedScore + 256 && !see(board, move, depth * (isCapture ? sprCaptureThreshold.value : sprQuietThreshold.value))) continue;
+        if(ply > 0 && depth <= sprDepthCondition.value && isQuietOrBadCapture && bestScore > matedScore + 256 && !see(board, move, depth * (isCapture ? sprCaptureThreshold.value : sprQuietThreshold.value))) continue;
         // History Pruning
         if(ply > 0 && !isPV && isQuiet && depth <= hipDepthCondition.value && moveValue < hipDepthMultiplier.value * depth) break;
 
@@ -835,7 +835,7 @@ std::pair<Move, int> Engine::dataGenSearch(Board board, uint64_t nodeCap) {
     int16_t score = 0;
     // Iterative Deepening, searches to increasing depths, which sounds like it would slow things down but it makes it much better
     for(int depth = 1; depth <= 100; depth++) {
-        previousBest = Move();
+        previousBest = rootBestMove;
         previousScore = score;
         // Aspiration Windows, searches with reduced bounds until it doesn't fail high or low
         seldepth = depth;
@@ -855,7 +855,7 @@ std::pair<Move, int> Engine::dataGenSearch(Board board, uint64_t nodeCap) {
                     alpha = std::max(alpha - delta, int(matedScore));
                     usedDepth = depth;
                 } else break;
-                if(nodes > nodeCap) break;
+                
                 if(timesUp) break;
                 delta *= aspDeltaMultiplier.value;
             }
