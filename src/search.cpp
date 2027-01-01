@@ -56,6 +56,8 @@ void Engine::resetEngine() {
 // Quiecense search, searching all the captures until there aren't anymore so that you can get an accurate eval
 int16_t Engine::qSearch(Board &board, int alpha, int beta, int16_t ply) {
     info.stack[ply].pvLength = 0;
+    if(ply >= depthLimit - 1)
+        return board.isInCheck() ? 0 : board.getEvaluation();
     //if(board.isRepeatedPosition()) return 0;
     // time check every 4096 nodes
     if(useNodeCap) {
@@ -85,13 +87,13 @@ int16_t Engine::qSearch(Board &board, int alpha, int beta, int16_t ply) {
     }
 
     // stand pat shenanigans
+    const bool inCheck = board.isInCheck();
     int staticEval = 0;
     if(entry->zobristKey == shrink(hash)) {
         staticEval = entry->staticEval;
     } else {
         staticEval = board.getEvaluation();
     }
-    if(ply > depthLimit - 1) return staticEval;
 
     // corrections
     const int ctm = board.getColorToMove();
@@ -110,10 +112,11 @@ int16_t Engine::qSearch(Board &board, int alpha, int beta, int16_t ply) {
         staticEval = entry->score;
     }
 
-
-    int16_t bestScore = staticEval;
-    if(bestScore >= beta) return bestScore;
-    if(alpha < bestScore) alpha = bestScore;
+    int16_t bestScore = inCheck ? matedScore + ply : staticEval;
+    if(!inCheck) {
+        if(bestScore >= beta) return bestScore;
+        if(alpha < bestScore) alpha = bestScore;
+    }
 
     // values useful for writing to TT later
     Move bestMove;
@@ -121,13 +124,26 @@ int16_t Engine::qSearch(Board &board, int alpha, int beta, int16_t ply) {
     
     int legalMoves = 0;
     std::array<Move, 256> testedMoves;
-    MovePicker picker = MovePicker::qsearch(board, entry->bestMove, info);
+    MovePicker picker = inCheck ? MovePicker::search(board, entry->zobristKey == shrink(hash) ? entry->bestMove : Move(), info, ply) 
+                                : MovePicker::qsearch(board, entry->zobristKey == shrink(hash) ? entry->bestMove : Move(), info);
     // loop though all the moves
+    const uint64_t capturable = board.getOccupiedBitboard();
     while (true) {
         auto [move, unused] = picker.next();
         if (!move) break;
+        int moveEndSquare = move.getEndSquare();
+        int moveFlag = move.getFlag();
+        bool isCapture = ((capturable & (1ULL << moveEndSquare)) != 0) || moveFlag == EnPassant;
+        int moveVictim = None;
+        // to test: allow noisy moves to affect qsearch hist
+        /*auto isNoisy = getType(board.pieceAtIndex(move.getEndSquare())) != None
+        || move.getFlag() == EnPassant
+        || move.getFlag() == promotions[3];*/
+        if(isCapture) {
+            moveVictim = getType(board.pieceAtIndex(moveEndSquare));
+        }
         // this detects bad captures
-        if(!see(board, move, 0)) {
+        if(!inCheck && !see(board, move, 0)) {
             continue;
         }
 
@@ -135,11 +151,11 @@ int16_t Engine::qSearch(Board &board, int alpha, int beta, int16_t ply) {
         uint64_t afterKey = board.keyAfter(move);
         __builtin_prefetch(TT->getEntry(afterKey));
 
-        // History Pruning
-        //if(moveValues[i] < qhpDepthMultiplier.value * qDepth) break;
         if(!board.makeMove<true>(move)) {
             continue;
         }
+        info.stack[ply].ch_entry = &(*info.conthistTable)[board.getColorToMove()][getType(board.pieceAtIndex(moveEndSquare))][moveEndSquare][moveVictim];
+        info.stack[ply].move = move;
         testedMoves[legalMoves] = move;
         legalMoves++;
         nodes++;
@@ -166,30 +182,36 @@ int16_t Engine::qSearch(Board &board, int alpha, int beta, int16_t ply) {
             if(score >= beta) {
                 flag = BetaCutoff;
                 bestMove = move;
-                // approximating depth using the distance from seldepth
-                int qDepth = seldepth - ply;
-                int bonus = std::min(qhsMaxBonus.value, qhsMultiplier.value * qDepth * qDepth + qhsAdder.value * qDepth - qhsSubtractor.value);
-                // if it's a capture or queen promotion
-                if(move.getFlag() < promotions[0] || move.getFlag() == promotions[3]) {
-                    const int end = move.getEndSquare();
-                    const int piece = getType(board.pieceAtIndex(move.getStartSquare()));
-                    const int victim = getType(board.pieceAtIndex(end));
-                    updateQSHistory(board.getColorToMove(), piece, end, victim, bonus);
-                }
-                bonus = -bonus;
-                // malus!
-                for(int moveNo = 0; moveNo < legalMoves - 1; moveNo++) {
-                    Move maluMove = testedMoves[moveNo];
-                    if(maluMove.getFlag() < promotions[0] || maluMove.getFlag() == promotions[3]) {
-                        const int maluEnd = maluMove.getEndSquare();
-                        const int maluPiece = getType(board.pieceAtIndex(maluMove.getStartSquare()));
-                        const int maluVictim = getType(board.pieceAtIndex(maluEnd));
-                        updateQSHistory(board.getColorToMove(), maluPiece, maluEnd, maluVictim, bonus);
+                // to test: do it with isNoisy instead
+                if(!inCheck) {
+                    // approximating depth using the distance from seldepth
+                    int qDepth = seldepth - ply;
+                    int bonus = std::min(qhsMaxBonus.value, qhsMultiplier.value * qDepth * qDepth + qhsAdder.value * qDepth - qhsSubtractor.value);
+                    // if it's a capture or queen promotion
+                    if(move.getFlag() < promotions[0] || move.getFlag() == promotions[3]) {
+                        const int end = move.getEndSquare();
+                        const int piece = getType(board.pieceAtIndex(move.getStartSquare()));
+                        const int victim = getType(board.pieceAtIndex(end));
+                        updateQSHistory(board.getColorToMove(), piece, end, victim, bonus);
+                    }
+                    bonus = -bonus;
+                    // malus!
+                    for(int moveNo = 0; moveNo < legalMoves - 1; moveNo++) {
+                        Move maluMove = testedMoves[moveNo];
+                        if(maluMove.getFlag() < promotions[0] || maluMove.getFlag() == promotions[3]) {
+                            const int maluEnd = maluMove.getEndSquare();
+                            const int maluPiece = getType(board.pieceAtIndex(maluMove.getStartSquare()));
+                            const int maluVictim = getType(board.pieceAtIndex(maluEnd));
+                            updateQSHistory(board.getColorToMove(), maluPiece, maluEnd, maluVictim, bonus);
+                        }
                     }
                 }
                 break;
             }
         }
+    }
+    if(inCheck && legalMoves == 0) {
+        return matedScore + ply;
     }
 
     // push to TT
