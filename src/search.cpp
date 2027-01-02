@@ -142,10 +142,12 @@ int16_t Engine::qSearch(Board &board, int alpha, int beta, int16_t ply) {
         if(isCapture) {
             moveVictim = getType(board.pieceAtIndex(moveEndSquare));
         }
+        // check evasion found, move on like normal
+        if(inCheck && bestScore > matedScore + 256)
+            picker.skipQuiets = true;
         // this detects bad captures
-        if(!inCheck && !see(board, move, 0)) {
+        if(bestScore > matedScore + 256 && !see(board, move, 0))
             continue;
-        }
 
         // TT prefetching
         uint64_t afterKey = board.keyAfter(move);
