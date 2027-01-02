@@ -77,19 +77,21 @@ int16_t Engine::qSearch(Board &board, int alpha, int beta, int16_t ply) {
     const uint64_t hash = board.getZobristHash();
     // TT check
     Transposition* entry = TT->getEntry(hash);
+    const bool ttHit = entry->zobristKey == shrink(hash);
+    const int ttScore = ttHit ? scoreFromTT(entry->score, ply) : 0;
 
-    if(entry->zobristKey == shrink(hash) && (
+    if(ttHit && (
         entry->flag == Exact // exact score
-            || (entry->flag == BetaCutoff && entry->score >= beta) // lower bound, fail high
-            || (entry->flag == FailLow && entry->score <= alpha) // upper bound, fail low
+            || (entry->flag == BetaCutoff && ttScore >= beta) // lower bound, fail high
+            || (entry->flag == FailLow && ttScore <= alpha) // upper bound, fail low
     )) {
-        return entry->score;
+        return ttScore;
     }
 
     // stand pat shenanigans
     const bool inCheck = board.isInCheck();
     int staticEval = 0;
-    if(entry->zobristKey == shrink(hash)) {
+    if(ttHit) {
         staticEval = entry->staticEval;
     } else {
         staticEval = board.getEvaluation();
@@ -104,12 +106,12 @@ int16_t Engine::qSearch(Board &board, int alpha, int beta, int16_t ply) {
     staticEval = info.corrhist.correct(ctm, chpawnHash, staticEval, nonPawnHash, majorHash, minorHash);
 
     // adjust staticEval to TT score if it's good enough
-    if(shrink(hash) == entry->zobristKey && (
+    if(ttHit && (
         entry->flag == Exact ||
-        (entry->flag == BetaCutoff && entry->score >= staticEval) ||
-        (entry->flag == FailLow && entry->score <= staticEval)
+        (entry->flag == BetaCutoff && ttScore >= staticEval) ||
+        (entry->flag == FailLow && ttScore <= staticEval)
     )) {
-        staticEval = entry->score;
+        staticEval = ttScore;
     }
 
     int16_t bestScore = inCheck ? matedScore + ply : staticEval;
@@ -124,8 +126,8 @@ int16_t Engine::qSearch(Board &board, int alpha, int beta, int16_t ply) {
     
     int legalMoves = 0;
     std::array<Move, 256> testedMoves;
-    MovePicker picker = inCheck ? MovePicker::search(board, entry->zobristKey == shrink(hash) ? entry->bestMove : Move(), info, ply) 
-                                : MovePicker::qsearch(board, entry->zobristKey == shrink(hash) ? entry->bestMove : Move(), info);
+    MovePicker picker = inCheck ? MovePicker::search(board, ttHit ? entry->bestMove : Move(), info, ply) 
+                                : MovePicker::qsearch(board, ttHit ? entry->bestMove : Move(), info);
     // loop though all the moves
     const uint64_t capturable = board.getOccupiedBitboard();
     while (true) {
@@ -217,7 +219,7 @@ int16_t Engine::qSearch(Board &board, int alpha, int beta, int16_t ply) {
     }
 
     // push to TT
-    Transposition entryToWrite = Transposition(hash, bestMove, flag, staticEval, bestScore, 0);
+    Transposition entryToWrite = Transposition(hash, bestMove, flag, staticEval, scoreToTT(bestScore, ply), 0);
     TT->setEntry(hash, entryToWrite);
 
     return bestScore;
@@ -293,25 +295,27 @@ int16_t Engine::negamax(Board &board, int depth, int alpha, int beta, int16_t pl
     Transposition* entry = nullptr;
     
     if(!inSingularSearch) entry = TT->getEntry(hash);
+    const bool ttHit = !inSingularSearch && entry->zobristKey == shrink(hash);
+    const int ttScore = ttHit ? scoreFromTT(entry->score, ply) : 0;
 
     // if it meets these criteria, it's done the search exactly the same way before, if not more throuroughly in the past and you can skip it
     // it would make sense to add !isPV here, however from my testing that makes it about 80 elo worse
     // turns out that score above was complete bs lol, my isPV was broken
-    if(!isPV && !inSingularSearch && ply > 0 && entry->zobristKey == shrink(hash) && entry->depth >= depth && (
+    if(!isPV && ply > 0 && ttHit && entry->depth >= depth && (
             entry->flag == Exact // exact score
-                || (entry->flag == BetaCutoff && entry->score >= beta) // lower bound, fail high
-                || (entry->flag == FailLow && entry->score <= alpha) // upper bound, fail low
+                || (entry->flag == BetaCutoff && ttScore >= beta) // lower bound, fail high
+                || (entry->flag == FailLow && ttScore <= alpha) // upper bound, fail low
         )) {
-        return entry->score; 
+        return ttScore; 
     }
 
     // Internal Iterative Reduction (IIR)
     // Things to test: alternative depth
-    if(!inSingularSearch && (entry->zobristKey != shrink(hash) || entry->bestMove == Move()) && depth > iirDepthCondition.value) depth--;
+    if(!inSingularSearch && (!ttHit || entry->bestMove == Move()) && depth > iirDepthCondition.value) depth--;
 
     int staticEval = 0;
     int originalStaticEval = 0;
-    if(!inSingularSearch && entry->zobristKey == shrink(hash)) {
+    if(ttHit) {
         staticEval = entry->staticEval;
     } else {
         staticEval = board.getEvaluation();
@@ -350,12 +354,12 @@ int16_t Engine::negamax(Board &board, int depth, int alpha, int beta, int16_t pl
     }
 
     // adjust staticEval to TT score if it's good enough
-    if(!inCheck && !inSingularSearch && shrink(hash) == entry->zobristKey && (
+    if(!inCheck && ttHit && (
         entry->flag == Exact ||
-        (entry->flag == BetaCutoff && entry->score >= staticEval) ||
-        (entry->flag == FailLow && entry->score <= staticEval)
+        (entry->flag == BetaCutoff && ttScore >= staticEval) ||
+        (entry->flag == FailLow && ttScore <= staticEval)
     )) {
-        staticEval = entry->score;
+        staticEval = ttScore;
     }
 
     // Razoring
@@ -411,6 +415,7 @@ int16_t Engine::negamax(Board &board, int depth, int alpha, int beta, int16_t pl
     // loop through the moves
     int legalMoves = 0;
     std::array<Move, 256> testedMoves;
+    // todo: use ttHit here instead
     MovePicker picker = MovePicker::search(board, inSingularSearch ? Move() : entry->bestMove, info, ply);
     while (true) {
         auto [move, moveValue] = picker.next();
@@ -445,7 +450,7 @@ int16_t Engine::negamax(Board &board, int depth, int alpha, int beta, int16_t pl
         int TTExtensions = 0;
         // determine whether or not to extend TT move (Singular Extensions)
         if(!inSingularSearch && entry->bestMove == move && depth >= sinDepthCondition.value && entry->depth >= depth - sinDepthMargin.value && entry->flag != FailLow) {
-            const auto sBeta = std::max(matedScore, int16_t(entry->score - depth * int(sinDepthScale.value) / 16));
+            const auto sBeta = std::max(matedScore, int16_t(ttScore - depth * int(sinDepthScale.value) / 16));
             const auto sDepth = (depth - 1) / 2;
 
             info.stack[ply].excluded = entry->bestMove;
@@ -462,7 +467,7 @@ int16_t Engine::negamax(Board &board, int depth, int alpha, int beta, int16_t pl
             } else if(sBeta >= beta) {
                 // multicut!
                 return sBeta;
-            } else if(entry->score >= beta) {
+            } else if(ttScore >= beta) {
                 // negative extensions!
                 TTExtensions = -2;
             } else if(isCutNode) {
@@ -599,8 +604,8 @@ int16_t Engine::negamax(Board &board, int depth, int alpha, int beta, int16_t pl
 
     // push to TT
     if(!inSingularSearch) {
-        if(entry->zobristKey == shrink(hash) && entry->bestMove != Move() && bestMove == Move()) bestMove = entry->bestMove;
-        Transposition entryToWrite = Transposition(hash, bestMove, flag, originalStaticEval, bestScore, depth);
+        if(ttHit && entry->bestMove != Move() && bestMove == Move()) bestMove = entry->bestMove;
+        Transposition entryToWrite = Transposition(hash, bestMove, flag, originalStaticEval, scoreToTT(bestScore, ply), depth);
         TT->setEntry(hash, entryToWrite);
     }
 

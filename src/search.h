@@ -23,8 +23,6 @@
 
 extern std::atomic<bool> timesUp;
 
-constexpr int16_t matedScore = -32000;
-
 struct Engine {
     public: 
         void resetEngine();

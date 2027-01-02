@@ -25,6 +25,21 @@
 */
 
 
+constexpr int16_t matedScore = -32000;
+constexpr int mateBound = -matedScore - 256;
+
+inline int scoreToTT(int score, int ply) {
+    if(score >= mateBound) return score + ply;
+    if(score <= -mateBound) return score - ply;
+    return score;
+}
+
+inline int scoreFromTT(int score, int ply) {
+    if(score >= mateBound) return score - ply;
+    if(score <= -mateBound) return score + ply;
+    return score;
+}
+
 constexpr uint16_t shrink(uint64_t hash) {
     return (hash & 0xFFFF);
 }
